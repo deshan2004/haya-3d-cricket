@@ -102,7 +102,16 @@ function handField(x, y, z) {
   [-0.03, -0.0105, 0.0095, 0.029].forEach((f, i) => { const l = [0.9, 1, 0.97, 0.8][i], a = [f, 0.074, 0.002], b = [f * 1.03, 0.074 + 0.03 * l, 0.022], c = [f, 0.07 + 0.012 * l, 0.05]; d = smin(d, cone(x, y, z, a, b, 0.0102, 0.0092), 0.006); d = smin(d, cone(x, y, z, b, c, 0.0092, 0.008), 0.003); });
   d = smin(d, cone(x, y, z, [-0.034, 0.026, 0.006], [-0.041, 0.052, 0.03], 0.012, 0.0105), 0.01); return smin(d, cone(x, y, z, [-0.041, 0.052, 0.03], [-0.024, 0.066, 0.052], 0.0105, 0.0085), 0.004);
 }
-const gloveField = (x, y, z) => { const roll = Math.sin(y * 190) * 0.0018 * sstep(0.03, 0.06, y); return smin(handField(x, y, z) - 0.0125 - roll, smax(cone(x, y, z, [0, -0.06, 0], [0, 0, 0], 0.045, 0.04), -0.06 - y, 0.008), 0.012); };
+// A batting glove closed around a handle that runs along X through (GRIP[1], GRIP[2])
+export const GRIP = [0, 0.066, 0.04];
+const gripField = (x, y, z) => {
+  let d = ell(x, y, z, [0, 0.036, 0.001], [0.047, 0.054, 0.023]); d = smin(d, cone(x, y, z, [0, -0.03, 0], [0, 0.02, 0], 0.03, 0.031), 0.02);
+  [-0.036, -0.0125, 0.0115, 0.0345].forEach((f, i) => { const l = [0.94, 1, 0.98, 0.9][i], p = [[f, 0.068, 0.002], [f, 0.068 + 0.037 * l, 0.019], [f, 0.068 + 0.033 * l, 0.058], [f, 0.062, 0.073 * l + 0.004]]; for (let k = 0; k < 3; k++) d = smin(d, cone(x, y, z, p[k], p[k + 1], [0.0148, 0.0142, 0.0128][k], [0.0142, 0.0128, 0.0118][k]), k ? 0.002 : 0.004); });
+  d = smin(d, cone(x, y, z, [-0.036, 0.02, 0.006], [-0.052, 0.036, 0.036], 0.0165, 0.0155), 0.01); d = smin(d, cone(x, y, z, [-0.052, 0.036, 0.036], [-0.044, 0.058, 0.072], 0.0155, 0.013), 0.004);
+  return smin(d, smax(cone(x, y, z, [0, -0.075, 0], [0, 0, 0], 0.046, 0.039), -0.075 - y, 0.008), 0.012);
+};
+// the sculpted hands are left hands; the right ones are true mirror images
+const mirror = g => { const q = g.clone(), p = q.attributes.position, n = q.attributes.normal, ix = q.index.array; for (let i = 0; i < p.count; i++) { p.setX(i, -p.getX(i)); if (n) n.setX(i, -n.getX(i)); } for (let i = 0; i < ix.length; i += 3) { const t = ix[i]; ix[i] = ix[i + 1]; ix[i + 1] = t; } return q; };
 const keepField = (x, y, z) => smin(ell(x, y, z, [0, 0.07, 0.012], [0.068, 0.095, 0.03]), smin(cone(x, y, z, [-0.05, 0.03, 0.01], [-0.075, 0.085, 0.035], 0.021, 0.019), cone(x, y, z, [0, -0.07, 0], [0, 0, 0], 0.046, 0.04), 0.02), 0.022);
 function shoeField(x, y, z) {
   let d = ell(x, y, z, [0.003, -0.016, 0.066], [0.045, 0.042, 0.078]); d = smin(d, ell(x, y, z, [0, -0.012, -0.066], [0.037, 0.05, 0.056]), 0.05); d = smin(d, cone(x, y, z, [0, 0.0, 0.03], [0, 0.03, -0.045], 0.036, 0.04), 0.035);
@@ -134,11 +143,13 @@ export function collar() {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('oc', new THREE.Float32BufferAttribute(oc, 1)); g.setIndex(ix); g.computeVertexNormals(); return g;
 }
 export function sculpt(f) {
-  return {
+  const o = {
     body: skin(tuck(surface(bodyField, [-0.7, 0.03, -0.18], [0.7, 1.62, 0.19], 0.0125 * f, 0.022))),
-    hand: surface(handField, [-0.06, -0.07, -0.035], [0.06, 0.13, 0.075], 0.0052 * f), glove: surface(gloveField, [-0.075, -0.09, -0.06], [0.075, 0.14, 0.09], 0.0075 * f), kglove: surface(keepField, [-0.12, -0.13, -0.06], [0.09, 0.19, 0.08], 0.0095 * f),
+    hand: surface(handField, [-0.06, -0.07, -0.035], [0.06, 0.13, 0.075], 0.0052 * f), grip: surface(gripField, [-0.08, -0.095, -0.06], [0.07, 0.13, 0.1], 0.0056 * f), kglove: surface(keepField, [-0.12, -0.13, -0.06], [0.09, 0.19, 0.08], 0.0095 * f),
     shoe: surface(shoeField, [-0.07, -0.06, -0.17], [0.07, 0.09, 0.17], 0.0082 * f), pad: surface(padField, [-0.12, -0.03, -0.04], [0.12, 0.62, 0.12], 0.0085 * f), helmet: surface(helmField, [-0.12, -0.09, -0.155], [0.12, 0.17, 0.18], 0.0075 * f), cap: surface(capField, [-0.11, 0, -0.14], [0.11, 0.17, 0.19], 0.0065 * f),
   };
+  for (const k of ['hand', 'grip', 'kglove']) o[k + 'R'] = mirror(o[k]);
+  return o;
 }
 
 /* ---------- painted materials ---------- */

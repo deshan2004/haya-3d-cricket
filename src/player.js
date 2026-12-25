@@ -22,7 +22,7 @@ function rounded(w, h, d, r = 0.02) {
 const GEO = {
   bar: new THREE.TorusGeometry(0.094, 0.0032, 6, 26, Math.PI).rotateX(Math.PI / 2), rail: new THREE.CylinderGeometry(0.003, 0.003, 0.085, 6),
   hat: new THREE.CylinderGeometry(0.16, 0.172, 0.012, 32), hatTop: new THREE.CylinderGeometry(0.083, 0.096, 0.1, 28), band: new THREE.CylinderGeometry(0.0955, 0.0975, 0.026, 28),
-  handle: new THREE.CylinderGeometry(0.0165, 0.0175, 0.32, 14), blade: rounded(0.108, 0.56, 0.034, 0.014), toe: rounded(0.106, 0.05, 0.036, 0.016),
+  handle: new THREE.CylinderGeometry(0.0168, 0.0178, 0.3, 14), blade: rounded(0.108, 0.56, 0.034, 0.014), toe: rounded(0.106, 0.05, 0.036, 0.016),
   spine: new THREE.CylinderGeometry(0.034, 0.05, 0.5, 3).rotateY(Math.PI).scale(0.95, 1, 0.62), sticker: new THREE.PlaneGeometry(0.1, 0.38),
 };
 // near and far versions of every part, swapped by distance
@@ -41,7 +41,7 @@ const col = c => new THREE.Color(c);
 export const P = () => ({
   p: [0, 0.92, 0], yaw: 0, pitch: 0.03, roll: 0, hipYaw: 0, hy: 0, hp: 0,
   fl: [0.12, 0, 0], fr: [-0.12, 0, 0], fyl: 0.15, fyr: -0.15, tl: 0, tr: 0,
-  hl: [0.245, 0.82, 0.06], hr: [-0.245, 0.82, 0.06], bg: null, bd: null, bf: null,
+  hl: [0.245, 0.82, 0.06], hr: [-0.245, 0.82, 0.06], bg: null, bd: null, bf: null, palm: 0,
 });
 export function mix(a, b, t) {
   const o = {};
@@ -113,14 +113,16 @@ export const Poses = {
       hr: [-0.26, 1.42 + Math.cos(al) * 0.42, 0.08 + Math.sin(al) * 0.5], hl: [0.25, 1.35 - u * 0.4, 0.5 - u * 0.4],
     });
   },
-  pickup: () => pose({ p: [0, 0.6, -0.1], pitch: 1.05, hp: -0.5, fl: [0.2, 0, 0.25], fr: [-0.18, 0, -0.25], tr: 0.5, hl: [0.08, 0.2, 0.55], hr: [-0.08, 0.16, 0.55] }),
-  hold: () => pose({ p: [0, 0.88, 0], pitch: 0.1, hl: [0.08, 1.1, 0.34], hr: [-0.08, 1.1, 0.34], fl: [0.17, 0, 0.1], fr: [-0.17, 0, -0.1] }),
+  // full-stretch stop to one side; x, y: the ball
+  dive: (x, y) => { const s = Math.sign(x) || 1, h = clamp(y, 0.1, 1.1); return pose({ palm: 1, p: [x - s * 0.62, 0.24 + h * 0.45, 0.02], pitch: 0.3, roll: -s * 1.25, hp: -0.35, hipYaw: s * 0.3, hl: [x - s * 0.04 + 0.05, h, 0.2], hr: [x - s * 0.04 - 0.05, h, 0.2], fl: [x - s * 1.3 + 0.06, 0.07 + h * 0.2, -0.12], fr: [x - s * 1.26 - 0.06, 0.05 + h * 0.12, 0.1], tl: 0.9, tr: 0.7 }); },
+  pickup: () => pose({ palm: 1, p: [0, 0.6, -0.1], pitch: 1.05, hp: -0.5, fl: [0.2, 0, 0.25], fr: [-0.18, 0, -0.25], tr: 0.5, hl: [0.08, 0.2, 0.55], hr: [-0.08, 0.16, 0.55] }),
+  hold: () => pose({ palm: 1, p: [0, 0.88, 0], pitch: 0.1, hl: [0.07, 1.12, 0.3], hr: [-0.07, 1.12, 0.3], fl: [0.17, 0, 0.1], fr: [-0.17, 0, -0.1] }),
   // y: height of the ball, s: sideways offset in local space
   grab: (x, y, z) => {
     const low = clamp(1 - y / 0.9, 0, 1), side = clamp(Math.abs(x) / 0.9, 0, 1), sg = Math.sign(x) || 1;
     return pose({
-      p: [x * 0.45, 0.9 - low * 0.36 - side * 0.12, z * 0.25], pitch: 0.15 + low * 0.7, roll: -sg * side * 0.65, hp: -0.3,
-      hl: [x + 0.06, y, z], hr: [x - 0.06, y, z], fl: [0.25, side * (sg < 0 ? 0.25 : 0), 0], fr: [-0.25, side * (sg > 0 ? 0.25 : 0), 0],
+      palm: 1, p: [x * 0.45, 0.9 - low * 0.42 - side * 0.12, z * 0.25 - low * 0.14], pitch: 0.12 + low * 0.95, roll: -sg * side * 0.65, hp: -0.3 - low * 0.25,
+      hl: [x + 0.065, y - 0.02, z - 0.06], hr: [x - 0.065, y - 0.02, z - 0.06], fl: [0.25, side * (sg < 0 ? 0.08 : 0), low * 0.16], fr: [-0.25, side * (sg > 0 ? 0.08 : 0), low * -0.12], tr: low * 0.4,
     });
   },
   cheer: t => {
@@ -138,8 +140,8 @@ export const Poses = {
 /* ---------- batting: bat grip (bg), bat direction (bd, grip to toe), bat face (bf) ---------- */
 const batBase = o => pose({ yaw: 0.12, hy: 1.15, hp: 0.12, fl: [0.23, 0, 0], fr: [-0.23, 0, 0], fyl: 0.35, fyr: 0, ...o });
 export const Bat = {
-  stance: t => { const tap = Math.max(0, Math.sin(t * 5)) * 0.04; return batBase({ p: [0, 0.81, -0.05], pitch: 0.4, fl: [0.21, 0, 0], fr: [-0.21, 0, 0], bg: [0.0, 0.83, 0.27], bd: [-0.36, -0.93 + tap, 0.08], bf: [1, 0, 0.12] }); },
-  lift: () => batBase({ p: [-0.04, 0.81, -0.05], pitch: 0.32, yaw: -0.12, bg: [-0.17, 1.02, 0.24], bd: [-0.6, 0.78, 0.12], bf: [0.75, 0.6, 0.1] }),
+  stance: t => { const tap = Math.max(0, Math.sin(t * 5)) * 0.04; return batBase({ p: [0, 0.81, -0.05], pitch: 0.4, fl: [0.21, 0, 0], fr: [-0.21, 0, 0], bg: [0.02, 0.84, 0.33], bd: [-0.38, -0.92 + tap, 0.06], bf: [1, 0, 0.12] }); },
+  lift: () => batBase({ p: [-0.04, 0.81, -0.05], pitch: 0.32, yaw: -0.12, bg: [-0.14, 1.03, 0.36], bd: [-0.6, 0.78, 0.02], bf: [0.75, 0.6, 0.1] }),
   // running between the wickets: bat in one hand, swinging with the arm; s: 0..1 stretch for the crease
   run: (q, s) => {
     const f = clamp((q.hr[2] - 0.1) / 0.26, -1, 1); q.bg = [...q.hr]; q.bg[0] -= 0.04; q.bg[1] -= 0.1; q.bd = [-0.12, -0.62 + f * 0.12, 0.62 + f * 0.2]; q.bf = [-0.9, 0, 0.2];
@@ -200,9 +202,9 @@ export class Player {
     const body = this.body = new THREE.SkinnedMesh(S.body, B.bodyMat(u)); body.castShadow = body.receiveShadow = true; body.boundingSphere = new THREE.Sphere(V(0, 1, 0), 1.6); this.g.add(body);
     body.bind(new THREE.Skeleton(this.bones, B.BIND.map(p => new THREE.Matrix4().makeTranslation(-p[0], -p[1], -p[2]))), new THREE.Matrix4());
     add('collar', COLLAR, B.collarMat(u), this.bones[1]).position.y = -0.92;
-    const bat = role === 'bat', keep = role === 'keeper', hg = bat ? S.glove : keep ? S.kglove : S.hand, hm = bat ? B.gloveMat(u) : keep ? B.kgloveMat(u) : B.handMat(u), sm = B.shoeMat(u), pm = B.padMat(u);
+    const bat = role === 'bat', keep = role === 'keeper', hg = bat ? 'grip' : keep ? 'kglove' : 'hand', hm = bat ? B.gloveMat(u) : keep ? B.kgloveMat(u) : B.handMat(u), sm = B.shoeMat(u), pm = B.padMat(u);
     for (const q of ['l', 'r']) {
-      add('ha' + q, hg, hm); add('ft' + q, S.shoe, sm); const sn = this.m['sn' + q] = new THREE.Object3D(); this.g.add(sn); if (bat || keep) add('pd' + q, S.pad, pm, sn);
+      add('ha' + q, S[hg + (q === 'r' ? 'R' : '')], hm); add('ft' + q, S.shoe, sm); const sn = this.m['sn' + q] = new THREE.Object3D(); this.g.add(sn); if (bat || keep) add('pd' + q, S.pad, pm, sn);
     }
     const head = this.head = new THREE.Group(); this.g.add(head); const face = index % 4, gear = bat ? 'helmet' : role === 'ump' ? 'hat' : 'cap'; add('head', headGeo(face, gear), headMat(face, u), head); const lk = locks(face, gear); if (lk) add('locks', lk.geo, lk.mat, head);
     head.scale.set(1 + ((index * 5) % 7 - 3) * 0.007, 1 + ((index * 3) % 5 - 2) * 0.009, 1 + ((index * 2) % 5 - 2) * 0.006);
@@ -215,7 +217,7 @@ export class Player {
     if (bat) {
       const w = this.bat = new THREE.Group(); this.g.add(w); COMMON.wood.map ||= willow(); COMMON.wood.color.set('#fff'); // toe along -Y, face +Z
       this.stick = std('#fff', { roughness: 0.4, transparent: true, polygonOffset: true, polygonOffsetFactor: -2 }); this.back = std('#fff', { roughness: 0.45 }); this.grip = std('#222', { roughness: 0.95 });
-      add('handle', GEO.handle, this.grip, w).position.y = -0.08; add('blade', GEO.blade, COMMON.wood, w).position.y = -0.51; add('spine', GEO.spine, this.back, w).position.set(0, -0.53, -0.02); add('sticker', GEO.sticker, this.stick, w, false).position.set(0, -0.43, 0.0192);
+      add('handle', GEO.handle, this.grip, w).position.y = -0.088; add('blade', GEO.blade, COMMON.wood, w).position.y = -0.51; add('spine', GEO.spine, this.back, w).position.set(0, -0.53, -0.02); add('sticker', GEO.sticker, this.stick, w, false).position.set(0, -0.43, 0.0192);
     }
     const blob = new THREE.Mesh(new THREE.CircleGeometry(0.42, 20), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.34, depthWrite: false, alphaMap: softSpot() })); blob.rotation.x = -Math.PI / 2; blob.position.y = 0.022; this.g.add(blob);
   }
@@ -236,7 +238,8 @@ export class Player {
   at(x, z, yaw) { this.g.position.set(x, 0, z); if (yaw !== undefined) { this.yaw = yaw; this.g.rotation.y = yaw; } }
   face(yaw, dt, k = 9) { let d = yaw - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); this.yaw += d * (1 - Math.exp(-k * dt)); this.g.rotation.y = this.yaw; }
   toLocal(v) { return this.g.worldToLocal(v.clone()); }
-  handWorld(s = 'r') { this.g.updateMatrixWorld(); return this.m['ha' + s].getWorldPosition(V()); }
+  handWorld(s = 'r') { this.g.updateMatrixWorld(); return this.m['ha' + s].localToWorld(V(0, 0.08, this.role === 'keeper' ? 0.075 : 0.05)); } // in the palm
+  cup() { return this.handWorld('l').lerp(this.handWorld('r'), 0.5); } // between both hands
   // Blend toward a pose; rate Infinity sets it at once.
   to(p, dt, rate = 12) { this.cur = rate === Infinity ? p : mix(this.cur, p, 1 - Math.exp(-rate * dt)); this.apply(); }
 
@@ -251,6 +254,12 @@ export class Player {
     const x = (a * a - b * b + l * l) / (2 * l), h = Math.sqrt(Math.max(0, a * a - x * x));
     const pp = pole.clone().addScaledVector(d, -pole.dot(d)).normalize();
     return { mid: root.clone().addScaledVector(d, x).addScaledVector(pp, h), end: root.clone().addScaledVector(d, l) };
+  }
+  // Close a glove on the handle at t: thumb side towards the blade, knuckles turned the way the forearm comes in.
+  hold(t, fd, sg) {
+    const d = V(0, -1, 0).applyQuaternion(this.bat.quaternion), y = fd.clone().addScaledVector(d, -fd.dot(d)); if (y.lengthSq() < 0.02) y.add(V(0, 0, 1).applyQuaternion(this.bat.quaternion).multiplyScalar(0.2)); y.normalize();
+    y.addScaledVector(d, clamp(fd.dot(d), -0.38, 0.38)).normalize(); const x = d.multiplyScalar(-sg); x.addScaledVector(y, -x.dot(y)).normalize(); const z = V().crossVectors(x, y);
+    this.hq = new THREE.Quaternion().setFromRotationMatrix(tmpM.makeBasis(x, y, z)); this.wr = t.clone().addScaledVector(y, -B.GRIP[1]).addScaledVector(z, -B.GRIP[2]);
   }
   // Turn a skin bone from its bind direction to `dir` with no twist, so joints never pinch.
   aimBone(i, at, dir, bind, parent) {
@@ -279,9 +288,12 @@ export class Player {
     for (const [s, h] of [['l', hl], ['r', hr]]) { const up = clamp((h.y - root[s].y) / 0.5, 0, 1); if (up) root[s].add(V((s === 'l' ? -1 : 1) * 0.026 * up, 0.045 * up, 0).applyQuaternion(tq)); }
     for (const s of ['l', 'r']) {
       const L = s === 'l', sg = L ? 1 : -1, t = L ? hl : hr, grip = this.bat && c.bg && (!L || !this.oneHand);
-      const pole = V(sg * (grip ? 0.6 : 0.28), -0.5, -0.7).applyQuaternion(tq), wrist = grip ? t.clone().addScaledVector(t.clone().sub(root[s]).normalize(), -0.05) : t, r = this.ik(root[s], wrist, UARM, FARM, pole), fd = r.end.clone().sub(r.mid);
+      // batting: elbows away from the ribs. The wrist sits where the closed glove has the handle inside it.
+      const pole = (grip ? V(sg * 0.95, -0.55, this.oneHand ? -0.5 : 0.25) : V(sg * 0.28, -0.5, -0.7)).applyQuaternion(tq); let wrist = t.clone(), r, fd;
+      for (let i = 0; i < (grip ? 4 : 1); i++) { r = this.ik(root[s], wrist, UARM, FARM, pole); fd = r.end.clone().sub(r.mid).normalize(); if (grip) { this.hold(t, fd, sg); wrist = this.wr.clone(); } }
       const uq = this.aimBone(L ? 2 : 3, root[s], r.mid.clone().sub(root[s]), V(sg * B.AD[0], B.AD[1], 0), tq).clone(); this.aimBone(L ? 4 : 5, r.mid, fd, V(sg * B.AD[0], B.AD[1], 0), uq);
-      this.bone(m['ha' + s], r.end, grip ? t.clone().sub(r.end).normalize().add(fd.clone().normalize()) : fd, grip ? V(...c.bf) : V(-sg * 0.6, -0.2, 0.7).applyQuaternion(tq));
+      if (grip) { m['ha' + s].position.copy(this.wr); m['ha' + s].quaternion.copy(this.hq); }
+      else this.bone(m['ha' + s], r.end, fd, V(-sg * 0.6, -0.2 + c.palm * 0.75, 0.7 - c.palm * 0.15).applyQuaternion(tq));
     }
     const nk = on(0, 0.5, 0); this.head.quaternion.setFromEuler(E.set(c.pitch + c.hp, c.yaw + c.hy, c.roll * 0.3, 'YXZ'));
     Q.setFromEuler(E.set(c.pitch * 0.85 + c.hp * 0.3, c.yaw, c.roll * 0.8, 'YXZ')); this.head.position.copy(nk).add(V(0, 0.18, 0.012).applyQuaternion(Q));

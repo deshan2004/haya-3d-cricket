@@ -121,6 +121,9 @@ export function stepBall(b, dt) {
   }
 }
 
+// The ball is stepped at one fixed rate, in the match and when fielders judge where to go. With different
+// steps the two paths drift apart and fielders wait where the ball never comes.
+const H = 1 / 120;
 export class Play {
   constructor({ pos, vel, field, autoRun = true, margin = 0.3, edge = false }) {
     this.ball = { p: { ...pos }, v: { ...vel }, bounced: false, rolling: false };
@@ -128,21 +131,22 @@ export class Play {
     this.t = 0; this.mode = 'free'; this.run = { active: false, p: 0, count: 0 };
     this.done = null; this.events = []; this.path = [{ x: pos.x, z: pos.z }];
     this.tried = new Set(); this.wantRun = false;
-    this.speed = 6.8;
+    this.speed = 6.8; this.acc = 0; this.was = { ...pos };
     this.plan(0.32);
   }
   plan(react) {
     const c = { p: { ...this.ball.p }, v: { ...this.ball.v }, bounced: this.ball.bounced, rolling: this.ball.rolling };
     let best = null; this.landing = null; this.boundaryT = null;
-    const h = 1 / 60, cand = [];
+    const h = H, cand = [];
     for (let t = 0; t < 12; t += h) {
       const was = c.bounced; stepBall(c, h);
       if (!was && c.bounced) this.landing = { x: c.p.x, z: c.p.z, t: this.t + t };
       if (Math.hypot(c.p.x, c.p.z) > BOUNDARY) { this.boundaryT = this.t + t; break; }
-      if (c.p.y > 2.3) continue;
+      if (c.p.y > (c.bounced || c.v.y > 0 || Math.hypot(c.p.x, c.p.z) > 57 ? 2.3 : 1.5)) continue; // let a high ball drop to chest height, unless the rope is near
       for (const f of this.f) {
         if (f.out || cand[f.i]) continue;
         const r = this.edge && f.role === 'Keeper' ? 0.15 : react;
+        if (t < (f.stun || 0)) continue;
         const reach = Math.max(0, t - r - (f.stun || 0)) * this.speed + 0.7;
         if (Math.hypot(f.x - c.p.x, f.z - c.p.z) <= reach) {
           cand[f.i] = { f, t: this.t + t, x: c.p.x, z: c.p.z, air: !c.bounced };
@@ -164,7 +168,13 @@ export class Play {
       if (f.role === 'Keeper') { f.state = 'back'; f.tx = 0.3; f.tz = STUMP_Z + 0.7; }
       if (f.role === 'Bowler') { f.state = 'back'; f.tx = 0.3; f.tz = -STUMP_Z - 0.7; }
     }
+    // someone else covers when the keeper or bowler goes for the ball
+    const gone = this.f.find(f => f.state === 'chase' && f.i < 2);
+    if (gone) { const z = (gone.i ? 1 : -1) * (STUMP_Z + 0.7), c = this.near(0.3, z, f => f.i > 1); if (c) { c.state = 'back'; c.tx = 0.3; c.tz = z; } }
   }
+  near(x, z, ok) { let b = null, m = 1e9; for (const f of this.f) { const d = Math.hypot(f.x - x, f.z - z); if (ok(f) && d < m) { m = d; b = f; } } return b; }
+  // where to draw the ball between two steps
+  look() { const k = clamp(this.acc / H, 0, 1), a = this.was, b = this.ball.p; return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k }; }
   returnTime() { // when could the ball be back at the stumps?
     if (this.mode === 'throw') return this.throw.t1;
     if (this.mode === 'back') return this.t;
@@ -190,8 +200,8 @@ export class Play {
     if (this.returnTime() - this.t > RUN_TIME + this.margin) this.requestRun();
   }
   finish(r) { this.done = { runs: this.run.count, ...r }; this.events.push('done'); }
-  step(dt) {
-    if (this.done) return;
+  step(dt) { this.acc += dt; while (this.acc >= H - 1e-9 && !this.done) { this.acc -= H; Object.assign(this.was, this.ball.p); this.tick(H); } }
+  tick(dt) {
     this.t += dt;
     const b = this.ball;
     // runners
@@ -213,10 +223,14 @@ export class Play {
       if (Math.hypot(l.x - b.p.x, l.z - b.p.z) > 2) this.path.push({ x: b.p.x, z: b.p.z });
       if (r >= BOUNDARY) return this.finish({ runs: b.bounced ? 4 : 6, boundary: b.bounced ? 4 : 6 });
       if (this.t > 14) return this.finish({});
+      // it got past, or nobody is after it: think again
+      if (!this.boundaryT || this.best) { const b2 = this.best; if (!b2 ? this.t > this.react + 1 : this.t > b2.t + 0.12 && !(b2.f.stun > 0)) this.plan(0); }
     } else if (this.mode === 'held') {
       const h = this.holder; b.p.x = h.x; b.p.z = h.z; b.p.y = 1.2;
       if (this.t >= this.releaseT) {
         const { end, time } = this.throwTime(h);
+        const sz = end * (STUMP_Z + 0.7), own = Math.hypot(h.x, h.z - end * STUMP_Z) < 1.8, c = own ? h : this.near(0.3, sz, f => f !== h);
+        this.recv = c && Math.hypot(c.x - 0.3, c.z - sz) < 6 ? c : null; if (this.recv && !own) { c.state = 'back'; c.tx = 0.3; c.tz = sz; }
         this.throw = { x: h.x, z: h.z, end, t0: this.t, t1: this.t + time };
         this.mode = 'throw'; h.state = 'throw'; h.stateT = this.t; this.events.push('throw');
       }
@@ -244,19 +258,20 @@ export class Play {
         const dx = f.tx - f.x, dz = f.tz - f.z, d = Math.hypot(dx, dz);
         if (d > 0.12) {
           const s = Math.min(d, this.speed * (f.state === 'back' ? 0.8 : 1) * dt);
-          const nx = f.x + dx / d * s, nz = f.z + dz / d * s;
-          if (Math.hypot(nx, nz) < BOUNDARY - 0.8) { f.x = nx; f.z = nz; f.moving = 1; f.yaw = Math.atan2(dx, dz); }
+          let nx = f.x + dx / d * s, nz = f.z + dz / d * s; const q = Math.min(1, (BOUNDARY - 0.75) / Math.hypot(nx, nz)); nx *= q; nz *= q; // slide along the rope, never over it
+          if (q === 1 || Math.hypot(nx - f.x, nz - f.z) > s * 0.2) { f.x = nx; f.z = nz; f.moving = 1; f.yaw = Math.atan2(dx, dz); }
         }
       }
       if (this.mode === 'free' && !this.tried.has(f.i) && this.t > 0.16) {
-        const d = Math.hypot(f.x - b.p.x, f.z - b.p.z);
-        if (d < 1.0 && b.p.y < 2.45) this.attempt(f, d);
+        // take it at the nearest point, not the moment it comes within an arm's length
+        const d = Math.hypot(f.x - b.p.x, f.z - b.p.z), past = d >= (f.pd ?? 9) - 1e-4; f.pd = d;
+        if (d < 1.0 && b.p.y < 2.45 && (past || d < 0.4) && (b.bounced || b.v.y > 0 || b.p.y < 1.6 || Math.hypot(b.p.x, b.p.z) > 57 || (past && d > 0.6))) this.attempt(f, d);
       }
     }
   }
   attempt(f, d) {
     const b = this.ball, s = Math.hypot(b.v.x, b.v.y, b.v.z);
-    this.tried.add(f.i);
+    this.tried.add(f.i); f.dive = d > 0.72 && b.p.y < 1.3 && s > 6;
     if (!b.bounced) {
       let p = 0.96 - Math.max(0, s - 16) * 0.012 - (d > 0.75 ? 0.12 : 0) - Math.max(0, 0.7 - this.t) * 0.35;
       if (this.noCatch) p = Math.min(p, 1);
@@ -273,8 +288,8 @@ export class Play {
   }
   hold(f) {
     this.f.forEach(o => { if (o !== f && o.state === 'chase') o.state = 'ready'; });
-    this.mode = 'held'; this.holder = f; f.state = 'hold'; f.stateT = this.t;
-    this.releaseT = this.t + (this.t > 2.5 ? 0.6 : 0.5); this.events.push('field');
+    this.from = { ...this.ball.p }; this.mode = 'held'; this.holder = f; f.state = 'hold'; f.stateT = this.t;
+    this.releaseT = this.t + (this.t > 2.5 ? 0.6 : 0.5) + (f.dive ? 0.45 : 0); this.events.push('field');
   }
 }
 

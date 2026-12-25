@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node src/sim.test.mjs && node src/body.test.mjs"
+    "test": "node src/sim.test.mjs && node src/body.test.mjs && node src/views.test.mjs && node src/fields.test.mjs"
   },
   "devDependencies": {
     "@fontsource/barlow": "^5.3.1",

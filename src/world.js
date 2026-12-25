@@ -120,7 +120,7 @@ export class World {
         s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute float tip; attribute vec4 off; uniform vec2 uC; uniform float uT; varying vec3 vG; ${TURF}`).replace('#include <begin_vertex>', `
           vec2 c=off.xy+floor((uC-off.xy)/${S}.+.5)*${S}.; float away=length(c-uC), hh=(.016+.022*off.w)*(1.-smoothstep(${(S * 0.3).toFixed(1)},${(S * 0.5).toFixed(1)},away));
           if((abs(c.x)<1.72&&abs(c.y)<11.4)||length(c)>75.) hh=0.; if(abs(c.x)<8.&&abs(c.y)<12.5) hh*=.55;
-          float ca=cos(off.z), sa=sin(off.z); vec3 transformed=vec3(c.x+(position.x*ca-position.z*sa)*step(.0001,hh),position.y*hh,c.y+(position.x*sa+position.z*ca)*step(.0001,hh));
+          float ca=cos(off.z), sa=sin(off.z); vec3 transformed=vec3(c.x+(position.x*ca-position.z*sa)*min(1.,hh*70.),position.y*hh,c.y+(position.x*sa+position.z*ca)*min(1.,hh*70.));
           transformed.x+=tip*sin(uT*1.6+c.x*.8+c.y*.5)*.006; vG=turf(c,.05)*mix(.5,1.5,tip)*(.8+.45*off.w);`);
         s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vG;').replace('#include <color_fragment>', 'diffuseColor.rgb=vG;').replace('#include <normal_fragment_begin>', 'vec3 normal=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz); vec3 nonPerturbedNormal=normal;'); };
       const t = new THREE.Mesh(tg, tm); t.frustumCulled = false; t.receiveShadow = true; this.scene.add(t);
